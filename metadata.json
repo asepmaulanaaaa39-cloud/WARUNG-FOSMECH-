@@ -1,0 +1,8 @@
+{
+  "name": "Remix NiagaKit — Manajemen Bisnis \u0026 Kasir",
+  "description": "AM93PROJECT ",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

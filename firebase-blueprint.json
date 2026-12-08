@@ -1,0 +1,428 @@
+{
+  "entities": {
+    "StoreProfile": {
+      "title": "StoreProfile",
+      "description": "Store identity, receipt configuration, and owner binding for a synced business workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the authenticated store owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Business or shop display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "description": "Business category preset identifier.",
+          "enum": ["atk-print", "kuliner", "retail", "jasa"]
+        },
+        "address": {
+          "type": "string",
+          "description": "Physical shop address printed on receipts.",
+          "maxLength": 300
+        },
+        "phone": {
+          "type": "string",
+          "description": "Shop contact phone or WhatsApp number.",
+          "maxLength": 40
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Tax percentage applied to sales (0-100)."
+        },
+        "receiptFooter": {
+          "type": "string",
+          "description": "Custom footer message on receipts.",
+          "maxLength": 300
+        },
+        "logoUrl": {
+          "type": "string",
+          "description": "Store logo path or compact compressed data URL.",
+          "maxLength": 120000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "type",
+        "address",
+        "phone",
+        "taxRate",
+        "receiptFooter",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductItem": {
+      "title": "ProductItem",
+      "description": "Product or service item in the store catalog.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "price": {
+          "type": "number"
+        },
+        "cost": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "number"
+        },
+        "initialStock": {
+          "type": "number"
+        },
+        "minStock": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "trackStock": {
+          "type": "boolean"
+        },
+        "flexiblePrice": {
+          "type": "boolean"
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "sku",
+        "name",
+        "category",
+        "price",
+        "cost",
+        "stock",
+        "minStock",
+        "unit",
+        "trackStock",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomerItem": {
+      "title": "CustomerItem",
+      "description": "Customer directory record belonging to a store owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "customerSince": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "phone",
+        "email",
+        "notes",
+        "customerSince",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaleRecord": {
+      "title": "SaleRecord",
+      "description": "Immutable POS sale transaction record with bounded line items.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of sold line items (1 to 100 entries)."
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "tax": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "totalCost": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Tunai", "QRIS", "Transfer Bank", "Kartu"]
+        },
+        "amountPaid": {
+          "type": "number"
+        },
+        "change": {
+          "type": "number"
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "transactionAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "items",
+        "subtotal",
+        "discount",
+        "tax",
+        "total",
+        "totalCost",
+        "paymentMethod",
+        "amountPaid",
+        "change",
+        "customerName",
+        "notes",
+        "transactionAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CashflowRecord": {
+      "title": "CashflowRecord",
+      "description": "Income or expense ledger entry for the business.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Tunai", "QRIS", "Transfer Bank", "Kartu", "Lainnya"]
+        },
+        "wallet": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "referenceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "type",
+        "category",
+        "description",
+        "amount",
+        "paymentMethod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CashDrawerRecord": {
+      "title": "CashDrawerRecord",
+      "description": "Physical cash drawer denomination counter for the business.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "counts": {
+          "type": "object",
+          "description": "Map of IDR banknote/coin denominations to piece counts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "description",
+        "counts",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/stores/{userId}": {
+      "schema": { "$ref": "#/entities/StoreProfile" },
+      "description": "Primary store profile and settings owned by userId."
+    },
+    "/stores/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductItem" },
+      "description": "Catalog products and services belonging to the store."
+    },
+    "/stores/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CustomerItem" },
+      "description": "Private customer contact directory belonging to the store."
+    },
+    "/stores/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleRecord" },
+      "description": "Completed POS sales transactions belonging to the store."
+    },
+    "/stores/{userId}/cashflow/{entryId}": {
+      "schema": { "$ref": "#/entities/CashflowRecord" },
+      "description": "Cashflow income and expense entries belonging to the store."
+    },
+    "/stores/{userId}/cashDrawers/{drawerId}": {
+      "schema": { "$ref": "#/entities/CashDrawerRecord" },
+      "description": "Cash drawer denomination counters belonging to the store."
+    }
+  }
+}

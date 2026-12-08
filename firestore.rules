@@ -1,0 +1,440 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerRead(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function storeExistsAfter(userId) {
+      return existsAfter(/databases/$(database)/documents/stores/$(userId));
+    }
+
+    // Entity Validation Blueprints
+    function isValidStoreProfile(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'type',
+          'address',
+          'phone',
+          'taxRate',
+          'receiptFooter',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'type',
+          'address',
+          'phone',
+          'taxRate',
+          'receiptFooter',
+          'logoUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.type is string && data.type in ['atk-print', 'kuliner', 'retail', 'jasa']
+        && data.address is string && data.address.size() <= 300
+        && data.phone is string && data.phone.size() <= 40
+        && data.taxRate is number && data.taxRate >= 0 && data.taxRate <= 100
+        && data.receiptFooter is string && data.receiptFooter.size() <= 300
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 120000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'sku',
+          'name',
+          'category',
+          'price',
+          'cost',
+          'stock',
+          'minStock',
+          'unit',
+          'trackStock',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'sku',
+          'name',
+          'category',
+          'price',
+          'cost',
+          'stock',
+          'initialStock',
+          'minStock',
+          'unit',
+          'trackStock',
+          'flexiblePrice',
+          'imageUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.price is number && data.price >= 0
+        && data.cost is number && data.cost >= 0
+        && data.stock is number && data.stock >= 0
+        && (!('initialStock' in data) || (data.initialStock is number && data.initialStock >= 0))
+        && data.minStock is number && data.minStock >= 0
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 32
+        && data.trackStock is bool
+        && (!('flexiblePrice' in data) || data.flexiblePrice is bool)
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 120000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'phone',
+          'email',
+          'notes',
+          'customerSince',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'phone',
+          'email',
+          'notes',
+          'customerSince',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 40
+        && data.email is string && data.email.size() <= 120
+        && data.notes is string && data.notes.size() <= 500
+        && data.customerSince is string && data.customerSince.size() >= 1 && data.customerSince.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'items',
+          'subtotal',
+          'discount',
+          'tax',
+          'total',
+          'totalCost',
+          'paymentMethod',
+          'amountPaid',
+          'change',
+          'customerName',
+          'notes',
+          'transactionAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'items',
+          'subtotal',
+          'discount',
+          'tax',
+          'total',
+          'totalCost',
+          'paymentMethod',
+          'amountPaid',
+          'change',
+          'customerId',
+          'customerName',
+          'customerPhone',
+          'notes',
+          'transactionAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discount is number && data.discount >= 0
+        && data.tax is number && data.tax >= 0
+        && data.total is number && data.total >= 0
+        && data.totalCost is number && data.totalCost >= 0
+        && data.paymentMethod is string && data.paymentMethod in ['Tunai', 'QRIS', 'Transfer Bank', 'Kartu']
+        && data.amountPaid is number && data.amountPaid >= 0
+        && data.change is number && data.change >= 0
+        && (!('customerId' in data) || data.customerId == null || isValidId(data.customerId))
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 40))
+        && data.notes is string && data.notes.size() <= 500
+        && data.transactionAt is string && data.transactionAt.size() >= 1 && data.transactionAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCashflow(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'date',
+          'type',
+          'category',
+          'description',
+          'amount',
+          'paymentMethod',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'date',
+          'type',
+          'category',
+          'description',
+          'amount',
+          'paymentMethod',
+          'wallet',
+          'referenceId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 64
+        && data.type is string && data.type in ['income', 'expense']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 300
+        && data.amount is number && data.amount >= 0
+        && data.paymentMethod is string && data.paymentMethod in ['Tunai', 'QRIS', 'Transfer Bank', 'Kartu', 'Lainnya']
+        && (!('wallet' in data) || (data.wallet is string && data.wallet.size() <= 80))
+        && (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCashDrawer(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'description',
+          'counts',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'description',
+          'counts',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.description is string && data.description.size() <= 200
+        && data.counts is map
+        && data.counts.keys().hasOnly(['100000', '50000', '20000', '10000', '5000', '2000', '1000', '500'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Store Root Document (Private PII & Store Profile)
+    match /stores/{userId} {
+      allow get: if isValidId(userId) && isOwnerRead(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidStoreProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidStoreProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'type',
+          'address',
+          'phone',
+          'taxRate',
+          'receiptFooter',
+          'logoUrl',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Products Subcollection
+      match /products/{productId} {
+        allow get: if isValidId(userId) && isValidId(productId) && isOwnerRead(userId);
+        allow list: if isValidId(userId) && isOwnerRead(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(productId)
+          && isOwner(userId)
+          && isValidProduct(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && storeExistsAfter(userId);
+        allow update: if isValidId(userId)
+          && isValidId(productId)
+          && isOwner(userId)
+          && isValidProduct(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'sku',
+              'name',
+              'category',
+              'price',
+              'cost',
+              'stock',
+              'initialStock',
+              'minStock',
+              'unit',
+              'trackStock',
+              'flexiblePrice',
+              'imageUrl',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(productId) && isOwner(userId);
+      }
+
+      // Customers Subcollection (Private PII)
+      match /customers/{customerId} {
+        allow get: if isValidId(userId) && isValidId(customerId) && isOwnerRead(userId);
+        allow list: if isValidId(userId) && isOwnerRead(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(customerId)
+          && isOwner(userId)
+          && isValidCustomer(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && storeExistsAfter(userId);
+        allow update: if isValidId(userId)
+          && isValidId(customerId)
+          && isOwner(userId)
+          && isValidCustomer(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'phone',
+            'email',
+            'notes',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(customerId) && isOwner(userId);
+      }
+
+      // Sales Subcollection (Immutable Transactions)
+      match /sales/{saleId} {
+        allow get: if isValidId(userId) && isValidId(saleId) && isOwnerRead(userId);
+        allow list: if isValidId(userId) && isOwnerRead(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(saleId)
+          && isOwner(userId)
+          && isValidSale(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && storeExistsAfter(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(saleId) && isOwner(userId);
+      }
+
+      // Cashflow Subcollection
+      match /cashflow/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwnerRead(userId);
+        allow list: if isValidId(userId) && isOwnerRead(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidCashflow(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && storeExistsAfter(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+
+      // Cash Drawers Subcollection
+      match /cashDrawers/{drawerId} {
+        allow get: if isValidId(userId) && isValidId(drawerId) && isOwnerRead(userId);
+        allow list: if isValidId(userId) && isOwnerRead(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(drawerId)
+          && isOwner(userId)
+          && isValidCashDrawer(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && storeExistsAfter(userId);
+        allow update: if isValidId(userId)
+          && isValidId(drawerId)
+          && isOwner(userId)
+          && isValidCashDrawer(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['counts', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'description',
+              'counts',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(drawerId) && isOwner(userId);
+      }
+    }
+  }
+}
