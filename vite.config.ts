@@ -22,7 +22,7 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'WARUNG FOSMECH — Manajemen Bisnis & Kasir',
-          short_name: 'WARUNG FOSMECH',
+          short_name: 'FOSMECH',
           description:
             'Aplikasi operasional bisnis terpadu WARUNG FOSMECH untuk kasir penjualan, manajemen stok produk, arus kas keuangan, dan struk WhatsApp.',
           theme_color: '#0f766e',
@@ -53,6 +53,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
+          globIgnores: ['**/assets/aistudio/Screenshot_*'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {

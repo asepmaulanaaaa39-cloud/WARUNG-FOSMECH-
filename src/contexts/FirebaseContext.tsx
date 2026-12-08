@@ -33,13 +33,22 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user') {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setAuthError('Login dibatalkan.');
       } else if (code === 'auth/popup-blocked') {
-        setAuthError('Popup login diblokir browser. Izinkan popup lalu coba lagi.');
+        setAuthError('Popup login diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.');
+      } else if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'domain ini';
+        setAuthError(
+          `Domain "${host}" belum diizinkan di Firebase Auth. Tambahkan "${host}" di Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Koneksi internet bermasalah saat menghubungi Google. Periksa jaringan lalu coba lagi.');
       } else {
-        setAuthError('Gagal masuk dengan akun Google. Silakan coba lagi.');
+        setAuthError(
+          `Gagal masuk dengan akun Google${code ? ` (${code})` : ''}. Silakan coba lagi.`
+        );
       }
     } finally {
       setAuthLoading(false);

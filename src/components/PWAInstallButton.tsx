@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'sidebar' | 'settings';
+  variant?: 'sidebar' | 'settings' | 'banner';
+  onDismissBanner?: () => void;
 }
 
-export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps) {
+export function PWAInstallButton({ variant = 'sidebar', onDismissBanner }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [guideOpen, setGuideOpen] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -35,8 +36,42 @@ export function PWAInstallButton({ variant = 'sidebar' }: PWAInstallButtonProps)
     }
   };
 
-  if (isInstalled && variant === 'sidebar') {
+  if (isInstalled && (variant === 'sidebar' || variant === 'banner')) {
     return null;
+  }
+
+  if (variant === 'banner') {
+    if (!isInstallable) return null;
+    return (
+      <div className="bg-teal-50 border-b border-teal-200 px-4 py-2 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Smartphone className="w-4 h-4 text-teal-700 shrink-0" />
+          <span className="text-xs font-medium text-teal-900 truncate">
+            Pasang WARUNG FOSMECH di perangkat
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleClick}
+            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-white bg-teal-700 rounded hover:bg-teal-800 transition-colors whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Install
+          </button>
+          {onDismissBanner && (
+            <button
+              type="button"
+              onClick={onDismissBanner}
+              aria-label="Tutup banner install"
+              className="p-1 text-teal-700 hover:text-teal-900 rounded"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (

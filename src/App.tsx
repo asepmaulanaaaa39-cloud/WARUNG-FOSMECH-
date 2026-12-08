@@ -59,6 +59,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<SaleTransaction | null>(null);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
 
   const currentNavLabel =
     NAV_ITEMS.find((item) => item.id === activeSection)?.label ?? 'Ringkasan';
@@ -240,6 +241,13 @@ export default function App() {
             )}
           </div>
         </header>
+
+        {!installBannerDismissed && (
+          <PWAInstallButton
+            variant="banner"
+            onDismissBanner={() => setInstallBannerDismissed(true)}
+          />
+        )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
           {activeSection === 'overview' && (
