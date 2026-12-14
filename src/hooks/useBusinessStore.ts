@@ -1,30 +1,49 @@
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFirebaseAuth } from '../contexts/FirebaseContext';
-import {
-  createEmptyState,
-  createPresetState,
-} from '../data/presets';
+import { createEmptyState, createPresetState } from '../data/presets';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
-  checkStoreExists,
+  acceptInviteToWorkspace,
+  approveJoinRequest,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  checkWorkspaceDirectory,
+  checkWorkspaceExists,
+  checkWorkspaceMembership,
+  ensureBootstrappedAdminMember,
+  ensureDirectoryExists,
+  findInviteForEmail,
   FIRESTORE_LIMITS,
-  replaceStoreInFirestore,
-  seedStoreToFirestore,
+  generateJoinCode,
+  initializeSharedWorkspace,
+  inviteMemberByEmail,
+  joinWorkspaceWithCode,
+  mergeStateIntoWorkspace,
+  readLegacyPersonalStore,
+  rejectJoinRequest,
+  removeInvite,
+  removeWorkspaceMember,
+  replaceWorkspaceDataInFirestore,
+  SHARED_WORKSPACE_ID,
+  submitJoinRequest,
   syncAddCashDrawer,
   syncAddCashflow,
   syncAddCustomer,
   syncAddProduct,
+  syncAdjustProductStock,
   syncCreateSaleBundle,
   syncDeleteCashflow,
   syncDeleteCustomer,
   syncDeleteProduct,
-  syncUpdateCashDrawerCounts,
+  syncUpdateCashDrawerDenomination,
   syncUpdateCustomer,
   syncUpdateProduct,
   syncUpdateProfile,
   timestampToIso,
   toNumericCounts,
+  updateMemberRole,
+  updateWorkspaceJoinSettings,
+  type WorkspaceActor,
 } from '../services/firestoreSync';
 import type {
   BusinessProfile,
@@ -37,19 +56,61 @@ import type {
   Product,
   SaleItem,
   SaleTransaction,
+  WorkspaceAccessPhase,
+  WorkspaceInvite,
+  WorkspaceJoinRequest,
+  WorkspaceMember,
+  WorkspaceRole,
+  WorkspaceTeamConfig,
 } from '../types/business';
 
 const STORAGE_KEY = 'warung_fosmech_v1';
 const LEGACY_STORAGE_KEY = 'niagakit_am93_photos_v6';
-const CLOUD_RESET_FLAG_KEY = 'warung_fosmech_cloud_reset_v1';
+const PENDING_JOIN_CODE_KEY = 'warung_fosmech_pending_join_code';
 
 export type CloudSyncStatus = 'local' | 'syncing' | 'synced' | 'error';
+
+function captureJoinCodeFromUrl(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const url = new URL(window.location.href);
+    const param = url.searchParams.get('gabung') || url.searchParams.get('join') || '';
+    const cleaned = param.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (cleaned) {
+      sessionStorage.setItem(PENDING_JOIN_CODE_KEY, cleaned);
+      url.searchParams.delete('gabung');
+      url.searchParams.delete('join');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      return cleaned;
+    }
+    return sessionStorage.getItem(PENDING_JOIN_CODE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function clearPendingJoinCode() {
+  try {
+    sessionStorage.removeItem(PENDING_JOIN_CODE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function hasAnyBusinessData(s: BusinessState): boolean {
+  return (
+    s.products.length > 0 ||
+    s.sales.length > 0 ||
+    s.customers.length > 0 ||
+    s.cashflow.length > 0 ||
+    s.cashDrawers.length > 0
+  );
+}
 
 function loadInitialState(): BusinessState {
   try {
     if (localStorage.getItem(LEGACY_STORAGE_KEY) !== null) {
       localStorage.removeItem(LEGACY_STORAGE_KEY);
-      localStorage.setItem(CLOUD_RESET_FLAG_KEY, 'pending');
     }
 
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -75,11 +136,43 @@ export function useBusinessStore() {
   const [syncError, setSyncError] = useState<string>('');
   const [syncNonce, setSyncNonce] = useState(0);
 
+  const [accessPhase, setAccessPhase] = useState<WorkspaceAccessPhase>('local');
+  const [memberRole, setMemberRole] = useState<WorkspaceRole | null>(null);
+  const [teamConfig, setTeamConfig] = useState<WorkspaceTeamConfig | null>(null);
+  const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [invites, setInvites] = useState<WorkspaceInvite[]>([]);
+  const [joinRequests, setJoinRequests] = useState<WorkspaceJoinRequest[]>([]);
+  const [joinActionBusy, setJoinActionBusy] = useState(false);
+  const [joinActionError, setJoinActionError] = useState('');
+
   const latestStateRef = useRef<BusinessState>(state);
   latestStateRef.current = state;
 
+  const accessPhaseRef = useRef<WorkspaceAccessPhase>(accessPhase);
+  accessPhaseRef.current = accessPhase;
+
   const drawerTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const latestDrawerCountsRef = useRef<Map<string, Record<number, number>>>(new Map());
+  const pendingDrawerDenomsRef = useRef<Map<string, Map<number, number>>>(new Map());
+
+  const uid = user?.uid ?? null;
+  const userEmail = (user?.email ?? '').trim().toLowerCase();
+  const userDisplayName = (user?.displayName || user?.email?.split('@')[0] || 'Anggota').trim();
+
+  const actor = useMemo<WorkspaceActor | null>(() => {
+    if (!uid) return null;
+    return {
+      uid,
+      email: userEmail,
+      displayName: userDisplayName,
+    };
+  }, [uid, userEmail, userDisplayName]);
+
+  const actorRef = useRef<WorkspaceActor | null>(actor);
+  actorRef.current = actor;
+
+  useEffect(() => {
+    captureJoinCodeFromUrl();
+  }, []);
 
   useEffect(() => {
     try {
@@ -99,6 +192,18 @@ export function useBusinessStore() {
 
   const reportAsyncSyncError = useCallback((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
+    let opContext = '';
+    try {
+      const parsed = JSON.parse(message) as { operationType?: string; path?: string | null };
+      if (parsed?.operationType && parsed?.path) {
+        const parts = parsed.path.split('/');
+        const target = parts.length >= 3 ? parts[2] : 'workspace';
+        opContext = ` [${parsed.operationType}:${target}]`;
+      }
+    } catch {
+      // Not JSON-wrapped error
+    }
+
     setSyncStatus('error');
     if (
       message.includes('Missing or insufficient permissions') ||
@@ -106,7 +211,7 @@ export function useBusinessStore() {
       message.includes('permission-denied')
     ) {
       setSyncError(
-        'Akses sinkronisasi cloud ditolak. Data lokal Anda tetap aman—coba sinkron ulang atau masuk ulang dengan Google.'
+        `Akses sinkronisasi tim ditolak${opContext}. Pastikan akun Anda masih aktif sebagai anggota tim atau coba sinkron ulang.`
       );
       return;
     }
@@ -116,62 +221,154 @@ export function useBusinessStore() {
       );
       return;
     }
-    setSyncError('Sinkronisasi cloud tertunda. Perubahan tetap tersimpan di perangkat.');
+    setSyncError(`Sinkronisasi cloud tertunda${opContext}. Perubahan tetap tersimpan di perangkat.`);
   }, []);
 
   const retrySync = useCallback(() => {
+    setSyncError('');
+    setJoinActionError('');
     setSyncNonce((n) => n + 1);
   }, []);
 
-  // Firestore real-time synchronization (gated strictly on authReady & authenticated user)
-  const uid = user?.uid ?? null;
+  // Real-time shared workspace synchronization (gated strictly on authReady & authenticated user)
   useEffect(() => {
-    if (!authReady || !uid) {
+    if (!authReady || !uid || !userEmail) {
       setSyncStatus('local');
       setSyncError('');
+      setAccessPhase('local');
+      setMemberRole(null);
+      setTeamConfig(null);
+      setMembers([]);
+      setInvites([]);
+      setJoinRequests([]);
       return;
     }
 
     let cancelled = false;
     const unsubscribers: Array<() => void> = [];
+    const currentActor: WorkspaceActor = {
+      uid,
+      email: userEmail,
+      displayName: userDisplayName,
+    };
 
     const startSync = async () => {
       setSyncStatus('syncing');
       setSyncError('');
+      setAccessPhase('checking');
 
       try {
-        const exists = await checkStoreExists(uid);
+        const isBootstrappedAdmin = userEmail === BOOTSTRAPPED_ADMIN_EMAIL;
+        let membership = await checkWorkspaceMembership(SHARED_WORKSPACE_ID, uid);
         if (cancelled) return;
 
-        let pendingCloudReset = false;
-        try {
-          pendingCloudReset = localStorage.getItem(CLOUD_RESET_FLAG_KEY) === 'pending';
-        } catch {
-          pendingCloudReset = false;
-        }
+        let activeRole: WorkspaceRole | null = membership.role;
 
-        if (!exists) {
-          await seedStoreToFirestore(uid, latestStateRef.current);
-          try {
-            localStorage.setItem(CLOUD_RESET_FLAG_KEY, 'done');
-          } catch {
-            // Ignore storage errors
-          }
-        } else if (pendingCloudReset) {
-          const freshState = createEmptyState('WARUNG FOSMECH', 'retail');
-          await replaceStoreInFirestore(uid, freshState);
+        if (isBootstrappedAdmin) {
+          const exists = await checkWorkspaceExists(SHARED_WORKSPACE_ID);
           if (cancelled) return;
-          setState(freshState);
-          try {
-            localStorage.setItem(CLOUD_RESET_FLAG_KEY, 'done');
-          } catch {
-            // Ignore storage errors
+
+          if (!exists) {
+            let initialSeed = latestStateRef.current;
+            if (!hasAnyBusinessData(initialSeed)) {
+              const legacy = await readLegacyPersonalStore(uid);
+              if (legacy && hasAnyBusinessData(legacy)) {
+                initialSeed = legacy;
+                setState(legacy);
+              }
+            }
+            await initializeSharedWorkspace(SHARED_WORKSPACE_ID, currentActor, initialSeed);
+            if (cancelled) return;
+          } else {
+            await ensureDirectoryExists(
+              SHARED_WORKSPACE_ID,
+              latestStateRef.current.profile.name || 'WARUNG FOSMECH'
+            );
+            if (!membership.isMember) {
+              await ensureBootstrappedAdminMember(SHARED_WORKSPACE_ID, currentActor);
+            }
+            if (cancelled) return;
+          }
+          activeRole = 'admin';
+        } else if (!membership.isMember) {
+          const dir = await checkWorkspaceDirectory(SHARED_WORKSPACE_ID);
+          if (cancelled) return;
+
+          if (!dir.initialized) {
+            setAccessPhase('uninitialized');
+            setSyncStatus('local');
+            setMemberRole(null);
+
+            unsubscribers.push(
+              onSnapshot(
+                doc(db, 'workspaceDirectory', SHARED_WORKSPACE_ID),
+                (snap) => {
+                  if (snap.exists() && snap.data().initialized && !cancelled) {
+                    setSyncNonce((n) => n + 1);
+                  }
+                },
+                () => {
+                  // Ignore transient listener error while waiting for initialization
+                }
+              )
+            );
+            return;
+          }
+
+          const pendingCode = captureJoinCodeFromUrl();
+          let joinedByCode = false;
+          if (pendingCode) {
+            try {
+              await joinWorkspaceWithCode(SHARED_WORKSPACE_ID, currentActor, pendingCode);
+              clearPendingJoinCode();
+              joinedByCode = true;
+              activeRole = 'staff';
+            } catch {
+              clearPendingJoinCode();
+              setJoinActionError('Kode gabung dari tautan sudah tidak berlaku. Ajukan akses atau minta kode baru dari Admin.');
+            }
+          }
+
+          if (!joinedByCode) {
+            const invite = await findInviteForEmail(SHARED_WORKSPACE_ID, userEmail);
+            if (cancelled) return;
+
+            if (invite) {
+              await acceptInviteToWorkspace(SHARED_WORKSPACE_ID, currentActor, invite);
+              if (cancelled) return;
+              activeRole = invite.role;
+            } else {
+              await submitJoinRequest(SHARED_WORKSPACE_ID, currentActor);
+              if (cancelled) return;
+              setAccessPhase('pending_approval');
+              setSyncStatus('local');
+              setMemberRole(null);
+
+              unsubscribers.push(
+                onSnapshot(
+                  doc(db, 'workspaces', SHARED_WORKSPACE_ID, 'members', uid),
+                  (snap) => {
+                    if (snap.exists() && !cancelled) {
+                      setSyncNonce((n) => n + 1);
+                    }
+                  },
+                  () => {
+                    // Ignore transient listener error while pending
+                  }
+                )
+              );
+              return;
+            }
           }
         }
+
         if (cancelled) return;
+
+        const effectiveRole: WorkspaceRole = activeRole ?? 'staff';
+        setAccessPhase('active');
+        setMemberRole(effectiveRole);
 
         let hasListenerError = false;
-
         const onListenerError = (op: OperationType, path: string) => (err: unknown) => {
           hasListenerError = true;
           try {
@@ -183,9 +380,10 @@ export function useBusinessStore() {
           }
         };
 
+        // 1. Shared Workspace Profile & Team Config
         unsubscribers.push(
           onSnapshot(
-            doc(db, 'stores', uid),
+            doc(db, 'workspaces', SHARED_WORKSPACE_ID),
             (snap) => {
               if (!snap.exists()) return;
               const d = snap.data();
@@ -201,19 +399,26 @@ export function useBusinessStore() {
                   logoUrl: typeof d.logoUrl === 'string' ? d.logoUrl : prev.profile.logoUrl,
                 },
               }));
+              setTeamConfig({
+                joinCode: typeof d.joinCode === 'string' ? d.joinCode : '',
+                joinCodeEnabled: Boolean(d.joinCodeEnabled),
+                ownerId: String(d.ownerId ?? ''),
+                updatedByName: typeof d.updatedByName === 'string' ? d.updatedByName : undefined,
+              });
               if (!hasListenerError) {
                 setSyncStatus('synced');
               }
             },
-            onListenerError(OperationType.GET, `stores/${uid}`)
+            onListenerError(OperationType.GET, `workspaces/${SHARED_WORKSPACE_ID}`)
           )
         );
 
+        // 2. Shared Products
         unsubscribers.push(
           onSnapshot(
             query(
-              collection(db, 'stores', uid, 'products'),
-              where('ownerId', '==', uid),
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'products'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
               limit(FIRESTORE_LIMITS.PRODUCTS)
             ),
             (snap) => {
@@ -233,6 +438,7 @@ export function useBusinessStore() {
                   trackStock: Boolean(d.trackStock),
                   flexiblePrice: typeof d.flexiblePrice === 'boolean' ? d.flexiblePrice : undefined,
                   imageUrl: typeof d.imageUrl === 'string' && d.imageUrl ? d.imageUrl : undefined,
+                  updatedByName: typeof d.updatedByName === 'string' ? d.updatedByName : undefined,
                 };
               });
               setState((prev) => ({ ...prev, products }));
@@ -240,15 +446,16 @@ export function useBusinessStore() {
                 setSyncStatus('synced');
               }
             },
-            onListenerError(OperationType.LIST, `stores/${uid}/products`)
+            onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/products`)
           )
         );
 
+        // 3. Shared Customers
         unsubscribers.push(
           onSnapshot(
             query(
-              collection(db, 'stores', uid, 'customers'),
-              where('ownerId', '==', uid),
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'customers'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
               limit(FIRESTORE_LIMITS.CUSTOMERS)
             ),
             (snap) => {
@@ -267,15 +474,16 @@ export function useBusinessStore() {
                 .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
               setState((prev) => ({ ...prev, customers }));
             },
-            onListenerError(OperationType.LIST, `stores/${uid}/customers`)
+            onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/customers`)
           )
         );
 
+        // 4. Shared Sales
         unsubscribers.push(
           onSnapshot(
             query(
-              collection(db, 'stores', uid, 'sales'),
-              where('ownerId', '==', uid),
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'sales'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
               limit(FIRESTORE_LIMITS.SALES)
             ),
             (snap) => {
@@ -298,20 +506,22 @@ export function useBusinessStore() {
                     customerName: String(d.customerName ?? 'Pelanggan Umum'),
                     customerPhone: typeof d.customerPhone === 'string' ? d.customerPhone : undefined,
                     notes: String(d.notes ?? ''),
+                    createdByName: typeof d.createdByName === 'string' ? d.createdByName : undefined,
                   };
                 })
                 .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
               setState((prev) => ({ ...prev, sales }));
             },
-            onListenerError(OperationType.LIST, `stores/${uid}/sales`)
+            onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/sales`)
           )
         );
 
+        // 5. Shared Cashflow
         unsubscribers.push(
           onSnapshot(
             query(
-              collection(db, 'stores', uid, 'cashflow'),
-              where('ownerId', '==', uid),
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'cashflow'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
               limit(FIRESTORE_LIMITS.CASHFLOW)
             ),
             (snap) => {
@@ -328,20 +538,22 @@ export function useBusinessStore() {
                     paymentMethod: d.paymentMethod as CashflowEntry['paymentMethod'],
                     wallet: typeof d.wallet === 'string' ? d.wallet : undefined,
                     referenceId: typeof d.referenceId === 'string' ? d.referenceId : undefined,
+                    createdByName: typeof d.createdByName === 'string' ? d.createdByName : undefined,
                   };
                 })
                 .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
               setState((prev) => ({ ...prev, cashflow }));
             },
-            onListenerError(OperationType.LIST, `stores/${uid}/cashflow`)
+            onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/cashflow`)
           )
         );
 
+        // 6. Shared Cash Drawers
         unsubscribers.push(
           onSnapshot(
             query(
-              collection(db, 'stores', uid, 'cashDrawers'),
-              where('ownerId', '==', uid),
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'cashDrawers'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
               limit(FIRESTORE_LIMITS.CASH_DRAWERS)
             ),
             (snap) => {
@@ -357,9 +569,108 @@ export function useBusinessStore() {
               });
               setState((prev) => ({ ...prev, cashDrawers }));
             },
-            onListenerError(OperationType.LIST, `stores/${uid}/cashDrawers`)
+            onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/cashDrawers`)
           )
         );
+
+        // 7. Team Members
+        unsubscribers.push(
+          onSnapshot(
+            query(
+              collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'members'),
+              where('workspaceId', '==', SHARED_WORKSPACE_ID),
+              limit(FIRESTORE_LIMITS.MEMBERS)
+            ),
+            (snap) => {
+              const nextMembers: WorkspaceMember[] = snap.docs
+                .map((docSnap) => {
+                  const d = docSnap.data();
+                  return {
+                    uid: String(d.uid ?? docSnap.id),
+                    email: String(d.email ?? ''),
+                    displayName: String(d.displayName ?? d.email ?? 'Anggota'),
+                    role: (d.role === 'admin' ? 'admin' : 'staff') as WorkspaceRole,
+                    joinedVia: (d.joinedVia ?? 'approved') as WorkspaceMember['joinedVia'],
+                    createdAt: timestampToIso(d.createdAt),
+                    updatedAt: timestampToIso(d.updatedAt),
+                  };
+                })
+                .sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : a.role === 'admin' ? -1 : 1));
+              setMembers(nextMembers);
+
+              const selfRecord = nextMembers.find((m) => m.uid === uid);
+              if (selfRecord) {
+                setMemberRole((prevRole) => {
+                  if (prevRole !== selfRecord.role) {
+                    setSyncNonce((n) => n + 1);
+                  }
+                  return selfRecord.role;
+                });
+              } else if (!isBootstrappedAdmin) {
+                setSyncNonce((n) => n + 1);
+              }
+            },
+            onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/members`)
+          )
+        );
+
+        // 8. Admin-only Invites & Join Requests
+        if (effectiveRole === 'admin' || isBootstrappedAdmin) {
+          unsubscribers.push(
+            onSnapshot(
+              query(
+                collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'invites'),
+                where('workspaceId', '==', SHARED_WORKSPACE_ID),
+                limit(FIRESTORE_LIMITS.INVITES)
+              ),
+              (snap) => {
+                setInvites(
+                  snap.docs.map((docSnap) => {
+                    const d = docSnap.data();
+                    return {
+                      id: docSnap.id,
+                      email: String(d.email ?? ''),
+                      role: (d.role === 'admin' ? 'admin' : 'staff') as WorkspaceRole,
+                      invitedBy: String(d.invitedBy ?? ''),
+                      createdAt: timestampToIso(d.createdAt),
+                    };
+                  })
+                );
+              },
+              onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/invites`)
+            )
+          );
+
+          unsubscribers.push(
+            onSnapshot(
+              query(
+                collection(db, 'workspaces', SHARED_WORKSPACE_ID, 'joinRequests'),
+                where('workspaceId', '==', SHARED_WORKSPACE_ID),
+                limit(FIRESTORE_LIMITS.JOIN_REQUESTS)
+              ),
+              (snap) => {
+                setJoinRequests(
+                  snap.docs
+                    .map((docSnap) => {
+                      const d = docSnap.data();
+                      return {
+                        uid: String(d.uid ?? docSnap.id),
+                        email: String(d.email ?? ''),
+                        displayName: String(d.displayName ?? d.email ?? 'Pengguna'),
+                        status: (d.status ?? 'pending') as WorkspaceJoinRequest['status'],
+                        createdAt: timestampToIso(d.createdAt),
+                      };
+                    })
+                    .filter((req) => req.status === 'pending')
+                );
+              },
+              onListenerError(OperationType.LIST, `workspaces/${SHARED_WORKSPACE_ID}/joinRequests`)
+            )
+          );
+        } else {
+          setInvites([]);
+          setJoinRequests([]);
+        }
       } catch (err) {
         if (!cancelled) {
           reportAsyncSyncError(err);
@@ -375,7 +686,9 @@ export function useBusinessStore() {
         unsub();
       }
     };
-  }, [authReady, uid, syncNonce, reportAsyncSyncError]);
+  }, [authReady, uid, userEmail, userDisplayName, syncNonce, reportAsyncSyncError]);
+
+  const isCloudWriteReady = () => Boolean(actorRef.current && accessPhaseRef.current === 'active');
 
   const updateProfile = useCallback(
     (updates: Partial<BusinessProfile>) => {
@@ -383,11 +696,14 @@ export function useBusinessStore() {
         ...prev,
         profile: { ...prev.profile, ...updates },
       }));
-      if (uid) {
-        void syncUpdateProfile(uid, updates).catch(reportAsyncSyncError);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
+        void syncUpdateProfile(SHARED_WORKSPACE_ID, currentActor, updates).catch(
+          reportAsyncSyncError
+        );
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const addProduct = useCallback(
@@ -400,12 +716,15 @@ export function useBusinessStore() {
         ...prev,
         products: [newProduct, ...prev.products],
       }));
-      if (uid) {
-        void syncAddProduct(uid, newProduct).catch(reportAsyncSyncError);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
+        void syncAddProduct(SHARED_WORKSPACE_ID, currentActor, newProduct).catch(
+          reportAsyncSyncError
+        );
       }
       return newProduct;
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const updateProduct = useCallback(
@@ -414,11 +733,14 @@ export function useBusinessStore() {
         ...prev,
         products: prev.products.map((p) => (p.id === id ? { ...p, ...updates } : p)),
       }));
-      if (uid) {
-        void syncUpdateProduct(uid, id, updates).catch(reportAsyncSyncError);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
+        void syncUpdateProduct(SHARED_WORKSPACE_ID, currentActor, id, updates).catch(
+          reportAsyncSyncError
+        );
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const deleteProduct = useCallback(
@@ -427,32 +749,32 @@ export function useBusinessStore() {
         ...prev,
         products: prev.products.filter((p) => p.id !== id),
       }));
-      if (uid) {
-        void syncDeleteProduct(uid, id).catch(reportAsyncSyncError);
+      if (isCloudWriteReady()) {
+        void syncDeleteProduct(SHARED_WORKSPACE_ID, id).catch(reportAsyncSyncError);
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const adjustStock = useCallback(
     (id: string, delta: number) => {
       const existingProd = latestStateRef.current.products.find((p) => p.id === id);
-      const nextStock =
-        existingProd && existingProd.trackStock ? Math.max(0, existingProd.stock + delta) : null;
+      const shouldSync = Boolean(existingProd && existingProd.trackStock);
 
       setState((prev) => ({
         ...prev,
         products: prev.products.map((p) =>
-          p.id === id && p.trackStock
-            ? { ...p, stock: Math.max(0, p.stock + delta) }
-            : p
+          p.id === id && p.trackStock ? { ...p, stock: Math.max(0, p.stock + delta) } : p
         ),
       }));
-      if (uid && nextStock !== null) {
-        void syncUpdateProduct(uid, id, { stock: nextStock }).catch(reportAsyncSyncError);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active' && shouldSync) {
+        void syncAdjustProductStock(SHARED_WORKSPACE_ID, currentActor, id, delta).catch(
+          reportAsyncSyncError
+        );
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const addCustomer = useCallback(
@@ -466,12 +788,15 @@ export function useBusinessStore() {
         ...prev,
         customers: [newCustomer, ...prev.customers],
       }));
-      if (uid) {
-        void syncAddCustomer(uid, newCustomer).catch(reportAsyncSyncError);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
+        void syncAddCustomer(SHARED_WORKSPACE_ID, currentActor, newCustomer).catch(
+          reportAsyncSyncError
+        );
       }
       return newCustomer;
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const updateCustomer = useCallback(
@@ -480,11 +805,14 @@ export function useBusinessStore() {
         ...prev,
         customers: prev.customers.map((c) => (c.id === id ? { ...c, ...updates } : c)),
       }));
-      if (uid) {
-        void syncUpdateCustomer(uid, id, updates).catch(reportAsyncSyncError);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
+        void syncUpdateCustomer(SHARED_WORKSPACE_ID, currentActor, id, updates).catch(
+          reportAsyncSyncError
+        );
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const deleteCustomer = useCallback(
@@ -493,11 +821,11 @@ export function useBusinessStore() {
         ...prev,
         customers: prev.customers.filter((c) => c.id !== id),
       }));
-      if (uid) {
-        void syncDeleteCustomer(uid, id).catch(reportAsyncSyncError);
+      if (isCloudWriteReady()) {
+        void syncDeleteCustomer(SHARED_WORKSPACE_ID, id).catch(reportAsyncSyncError);
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const createSale = useCallback(
@@ -519,6 +847,7 @@ export function useBusinessStore() {
       const trxId = `TRX-${String(Date.now()).slice(-5)}-${Math.random().toString(36).slice(2, 4)}`;
       const nowIso = new Date().toISOString();
       const trimmedPhone = payload.customerPhone?.trim() || '';
+      const currentActor = actorRef.current;
 
       const transaction: SaleTransaction = {
         id: trxId,
@@ -536,6 +865,7 @@ export function useBusinessStore() {
         customerName: payload.customerName || 'Pelanggan Umum',
         customerPhone: trimmedPhone || undefined,
         notes: payload.notes,
+        createdByName: currentActor?.displayName,
       };
 
       const cashEntry: CashflowEntry = {
@@ -547,6 +877,7 @@ export function useBusinessStore() {
         amount: total,
         paymentMethod: payload.paymentMethod,
         referenceId: trxId,
+        createdByName: currentActor?.displayName,
       };
 
       const qtyMap = new Map<string, number>();
@@ -555,11 +886,11 @@ export function useBusinessStore() {
       }
 
       const currentSnap = latestStateRef.current;
-      const stockUpdates: Array<{ productId: string; nextStock: number }> = [];
+      const soldQtyUpdates: Array<{ productId: string; soldQty: number }> = [];
       for (const p of currentSnap.products) {
         const soldQty = qtyMap.get(p.id);
         if (soldQty && p.trackStock) {
-          stockUpdates.push({ productId: p.id, nextStock: Math.max(0, p.stock - soldQty) });
+          soldQtyUpdates.push({ productId: p.id, soldQty });
         }
       }
 
@@ -596,37 +927,42 @@ export function useBusinessStore() {
         };
       });
 
-      if (uid) {
+      if (currentActor && accessPhaseRef.current === 'active') {
         void syncCreateSaleBundle(
-          uid,
+          SHARED_WORKSPACE_ID,
+          currentActor,
           transaction,
           cashEntry,
-          stockUpdates,
+          soldQtyUpdates,
           customerPhoneBackfill
         ).catch(reportAsyncSyncError);
       }
 
       return transaction;
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const addCashflowEntry = useCallback(
     (entry: Omit<CashflowEntry, 'id'>) => {
+      const currentActor = actorRef.current;
       const newEntry: CashflowEntry = {
         ...entry,
         id: `CF-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        createdByName: currentActor?.displayName,
       };
       setState((prev) => ({
         ...prev,
         cashflow: [newEntry, ...prev.cashflow],
       }));
-      if (uid) {
-        void syncAddCashflow(uid, newEntry).catch(reportAsyncSyncError);
+      if (currentActor && accessPhaseRef.current === 'active') {
+        void syncAddCashflow(SHARED_WORKSPACE_ID, currentActor, newEntry).catch(
+          reportAsyncSyncError
+        );
       }
       return newEntry;
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const deleteCashflowEntry = useCallback(
@@ -635,18 +971,16 @@ export function useBusinessStore() {
         ...prev,
         cashflow: prev.cashflow.filter((e) => e.id !== id),
       }));
-      if (uid) {
-        void syncDeleteCashflow(uid, id).catch(reportAsyncSyncError);
+      if (isCloudWriteReady()) {
+        void syncDeleteCashflow(SHARED_WORKSPACE_ID, id).catch(reportAsyncSyncError);
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const updateDrawerDenomination = useCallback(
     (drawerId: string, denomination: number, count: number) => {
       const safeCount = Math.max(0, Math.floor(count) || 0);
-      const targetDrawer = latestStateRef.current.cashDrawers.find((d) => d.id === drawerId);
-      const nextCounts = { ...(targetDrawer?.counts ?? {}), [denomination]: safeCount };
 
       setState((prev) => ({
         ...prev,
@@ -661,25 +995,41 @@ export function useBusinessStore() {
         ),
       }));
 
-      if (uid) {
-        latestDrawerCountsRef.current.set(drawerId, nextCounts);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
+        let denomMap = pendingDrawerDenomsRef.current.get(drawerId);
+        if (!denomMap) {
+          denomMap = new Map<number, number>();
+          pendingDrawerDenomsRef.current.set(drawerId, denomMap);
+        }
+        denomMap.set(denomination, safeCount);
+
         const existingTimer = drawerTimersRef.current.get(drawerId);
         if (existingTimer) {
           clearTimeout(existingTimer);
         }
         const timer = setTimeout(() => {
           drawerTimersRef.current.delete(drawerId);
-          const pendingCounts = latestDrawerCountsRef.current.get(drawerId);
-          if (pendingCounts) {
-            void syncUpdateCashDrawerCounts(uid, drawerId, pendingCounts).catch(
-              reportAsyncSyncError
-            );
+          const pendingMap = pendingDrawerDenomsRef.current.get(drawerId);
+          pendingDrawerDenomsRef.current.delete(drawerId);
+          const latestActor = actorRef.current;
+          if (pendingMap && pendingMap.size > 0 && latestActor && accessPhaseRef.current === 'active') {
+            const updates = Array.from(pendingMap.entries()).map(([denom, val]) => ({
+              denomination: denom,
+              count: val,
+            }));
+            void syncUpdateCashDrawerDenomination(
+              SHARED_WORKSPACE_ID,
+              latestActor,
+              drawerId,
+              updates
+            ).catch(reportAsyncSyncError);
           }
         }, 850);
         drawerTimersRef.current.set(drawerId, timer);
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const addCashDrawer = useCallback(
@@ -695,56 +1045,165 @@ export function useBusinessStore() {
         ...prev,
         cashDrawers: [...prev.cashDrawers, newDrawer],
       }));
-      if (uid) {
-        void syncAddCashDrawer(uid, newDrawer).catch(reportAsyncSyncError);
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
+        void syncAddCashDrawer(SHARED_WORKSPACE_ID, currentActor, newDrawer).catch(
+          reportAsyncSyncError
+        );
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const switchPreset = useCallback(
     (type: BusinessType) => {
       const nextState = createPresetState(type);
       setState(nextState);
-      if (uid) {
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
         setSyncStatus('syncing');
-        void replaceStoreInFirestore(uid, nextState)
+        void replaceWorkspaceDataInFirestore(SHARED_WORKSPACE_ID, currentActor, nextState)
           .then(() => setSyncStatus('synced'))
           .catch(reportAsyncSyncError);
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
 
   const clearAllData = useCallback(() => {
     const nextState = createEmptyState('WARUNG FOSMECH', 'retail');
     setState(nextState);
-    if (uid) {
+    const currentActor = actorRef.current;
+    if (currentActor && accessPhaseRef.current === 'active') {
       setSyncStatus('syncing');
-      void replaceStoreInFirestore(uid, nextState)
+      void replaceWorkspaceDataInFirestore(SHARED_WORKSPACE_ID, currentActor, nextState)
         .then(() => setSyncStatus('synced'))
         .catch(reportAsyncSyncError);
     }
-  }, [uid, reportAsyncSyncError]);
+  }, [reportAsyncSyncError]);
 
   const importState = useCallback(
     (nextState: BusinessState) => {
       setState(nextState);
-      if (uid) {
+      const currentActor = actorRef.current;
+      if (currentActor && accessPhaseRef.current === 'active') {
         setSyncStatus('syncing');
-        void replaceStoreInFirestore(uid, nextState)
+        void replaceWorkspaceDataInFirestore(SHARED_WORKSPACE_ID, currentActor, nextState)
           .then(() => setSyncStatus('synced'))
           .catch(reportAsyncSyncError);
       }
     },
-    [uid, reportAsyncSyncError]
+    [reportAsyncSyncError]
   );
+
+  const joinWithCode = useCallback(async (code: string) => {
+    const currentActor = actorRef.current;
+    if (!currentActor) return;
+    setJoinActionBusy(true);
+    setJoinActionError('');
+    try {
+      await joinWorkspaceWithCode(SHARED_WORKSPACE_ID, currentActor, code);
+      clearPendingJoinCode();
+      setSyncNonce((n) => n + 1);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('permission-denied') || msg.includes('PERMISSION_DENIED') || msg.includes('Missing or insufficient permissions')) {
+        setJoinActionError('Kode gabung salah atau sedang dinonaktifkan oleh Admin.');
+      } else {
+        setJoinActionError(msg || 'Gagal bergabung dengan kode toko.');
+      }
+    } finally {
+      setJoinActionBusy(false);
+    }
+  }, []);
+
+  const inviteTeamMember = useCallback(
+    async (email: string, role: WorkspaceRole) => {
+      const currentActor = actorRef.current;
+      if (!currentActor) return;
+      await inviteMemberByEmail(SHARED_WORKSPACE_ID, currentActor.uid, email, role);
+    },
+    []
+  );
+
+  const cancelTeamInvite = useCallback(async (inviteId: string) => {
+    await removeInvite(SHARED_WORKSPACE_ID, inviteId);
+  }, []);
+
+  const acceptJoinRequest = useCallback(
+    async (req: WorkspaceJoinRequest, role: WorkspaceRole) => {
+      await approveJoinRequest(SHARED_WORKSPACE_ID, req, role);
+    },
+    []
+  );
+
+  const declineJoinRequest = useCallback(async (requestUid: string) => {
+    await rejectJoinRequest(SHARED_WORKSPACE_ID, requestUid);
+  }, []);
+
+  const changeMemberRole = useCallback(async (memberUid: string, role: WorkspaceRole) => {
+    await updateMemberRole(SHARED_WORKSPACE_ID, memberUid, role);
+  }, []);
+
+  const kickTeamMember = useCallback(async (memberUid: string) => {
+    await removeWorkspaceMember(SHARED_WORKSPACE_ID, memberUid);
+    if (actorRef.current?.uid === memberUid) {
+      setSyncNonce((n) => n + 1);
+    }
+  }, []);
+
+  const regenerateJoinCode = useCallback(async () => {
+    const currentActor = actorRef.current;
+    if (!currentActor) return;
+    await updateWorkspaceJoinSettings(SHARED_WORKSPACE_ID, currentActor, {
+      joinCode: generateJoinCode(8),
+      joinCodeEnabled: true,
+    });
+  }, []);
+
+  const toggleJoinCodeEnabled = useCallback(async (enabled: boolean) => {
+    const currentActor = actorRef.current;
+    if (!currentActor) return;
+    await updateWorkspaceJoinSettings(SHARED_WORKSPACE_ID, currentActor, {
+      joinCodeEnabled: enabled,
+    });
+  }, []);
+
+  const mergeLocalDataToCloud = useCallback(async () => {
+    const currentActor = actorRef.current;
+    if (!currentActor || accessPhaseRef.current !== 'active') return;
+    setSyncStatus('syncing');
+    try {
+      await mergeStateIntoWorkspace(SHARED_WORKSPACE_ID, currentActor, latestStateRef.current);
+      setSyncStatus('synced');
+    } catch (err) {
+      reportAsyncSyncError(err);
+    }
+  }, [reportAsyncSyncError]);
 
   return {
     state,
     syncStatus,
     syncError,
+    accessPhase,
+    memberRole,
+    teamConfig,
+    members,
+    invites,
+    joinRequests,
+    joinActionBusy,
+    joinActionError,
     retrySync,
+    joinWithCode,
+    inviteTeamMember,
+    cancelTeamInvite,
+    acceptJoinRequest,
+    declineJoinRequest,
+    changeMemberRole,
+    kickTeamMember,
+    regenerateJoinCode,
+    toggleJoinCodeEnabled,
+    mergeLocalDataToCloud,
     updateProfile,
     addProduct,
     updateProduct,

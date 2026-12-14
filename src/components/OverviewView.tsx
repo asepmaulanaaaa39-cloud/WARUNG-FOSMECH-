@@ -510,7 +510,12 @@ export function OverviewView({
                   {recentSales.map((sale) => (
                     <tr key={sale.id} className="hover:bg-slate-50 transition-colors h-11">
                       <td className="py-2 px-5 font-mono text-xs font-medium text-slate-900 tabular-nums whitespace-nowrap">
-                        {sale.id}
+                        <div>{sale.id}</div>
+                        {sale.createdByName && (
+                          <div className="font-sans text-[10px] font-normal text-slate-400">
+                            Oleh: {sale.createdByName}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2 px-4 text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap">
                         {formatDateTimeID(sale.createdAt)}

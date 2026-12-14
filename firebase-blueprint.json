@@ -2,7 +2,7 @@
   "entities": {
     "StoreProfile": {
       "title": "StoreProfile",
-      "description": "Store identity, receipt configuration, and owner binding for a synced business workspace.",
+      "description": "Legacy personal store profile and settings owned by userId.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -72,7 +72,7 @@
     },
     "ProductItem": {
       "title": "ProductItem",
-      "description": "Product or service item in the store catalog.",
+      "description": "Legacy personal product or service item.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -96,44 +96,24 @@
           "minLength": 1,
           "maxLength": 80
         },
-        "price": {
-          "type": "number"
-        },
-        "cost": {
-          "type": "number"
-        },
-        "stock": {
-          "type": "number"
-        },
-        "initialStock": {
-          "type": "number"
-        },
-        "minStock": {
-          "type": "number"
-        },
+        "price": { "type": "number" },
+        "cost": { "type": "number" },
+        "stock": { "type": "number" },
+        "initialStock": { "type": "number" },
+        "minStock": { "type": "number" },
         "unit": {
           "type": "string",
           "minLength": 1,
           "maxLength": 32
         },
-        "trackStock": {
-          "type": "boolean"
-        },
-        "flexiblePrice": {
-          "type": "boolean"
-        },
+        "trackStock": { "type": "boolean" },
+        "flexiblePrice": { "type": "boolean" },
         "imageUrl": {
           "type": "string",
           "maxLength": 120000
         },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "ownerId",
@@ -152,7 +132,7 @@
     },
     "CustomerItem": {
       "title": "CustomerItem",
-      "description": "Customer directory record belonging to a store owner.",
+      "description": "Legacy personal customer record.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -161,50 +141,19 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "phone": {
-          "type": "string",
-          "maxLength": 40
-        },
-        "email": {
-          "type": "string",
-          "maxLength": 120
-        },
-        "notes": {
-          "type": "string",
-          "maxLength": 500
-        },
-        "customerSince": {
-          "type": "string",
-          "maxLength": 64
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "customerSince": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": [
-        "ownerId",
-        "name",
-        "phone",
-        "email",
-        "notes",
-        "customerSince",
-        "createdAt",
-        "updatedAt"
-      ]
+      "required": ["ownerId", "name", "phone", "email", "notes", "customerSince", "createdAt", "updatedAt"]
     },
     "SaleRecord": {
       "title": "SaleRecord",
-      "description": "Immutable POS sale transaction record with bounded line items.",
+      "description": "Legacy personal POS sale record.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -213,64 +162,22 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "items": {
-          "type": "array",
-          "description": "Bounded list of sold line items (1 to 100 entries)."
-        },
-        "subtotal": {
-          "type": "number"
-        },
-        "discount": {
-          "type": "number"
-        },
-        "tax": {
-          "type": "number"
-        },
-        "total": {
-          "type": "number"
-        },
-        "totalCost": {
-          "type": "number"
-        },
-        "paymentMethod": {
-          "type": "string",
-          "enum": ["Tunai", "QRIS", "Transfer Bank", "Kartu"]
-        },
-        "amountPaid": {
-          "type": "number"
-        },
-        "change": {
-          "type": "number"
-        },
-        "customerId": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "customerName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "customerPhone": {
-          "type": "string",
-          "maxLength": 40
-        },
-        "notes": {
-          "type": "string",
-          "maxLength": 500
-        },
-        "transactionAt": {
-          "type": "string",
-          "maxLength": 64
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "tax": { "type": "number" },
+        "total": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Tunai", "QRIS", "Transfer Bank", "Kartu"] },
+        "amountPaid": { "type": "number" },
+        "change": { "type": "number" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "transactionAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "ownerId",
@@ -292,7 +199,7 @@
     },
     "CashflowRecord": {
       "title": "CashflowRecord",
-      "description": "Income or expense ledger entry for the business.",
+      "description": "Legacy personal cashflow record.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -301,48 +208,19 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "date": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
-        },
-        "type": {
-          "type": "string",
-          "enum": ["income", "expense"]
-        },
-        "category": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "description": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 300
-        },
-        "amount": {
-          "type": "number"
-        },
+        "date": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "amount": { "type": "number" },
         "paymentMethod": {
           "type": "string",
           "enum": ["Tunai", "QRIS", "Transfer Bank", "Kartu", "Lainnya"]
         },
-        "wallet": {
-          "type": "string",
-          "maxLength": 80
-        },
-        "referenceId": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "wallet": { "type": "string", "maxLength": 80 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "ownerId",
@@ -358,7 +236,7 @@
     },
     "CashDrawerRecord": {
       "title": "CashDrawerRecord",
-      "description": "Physical cash drawer denomination counter for the business.",
+      "description": "Legacy personal cash drawer denomination record.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -367,30 +245,416 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "name": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 200 },
+        "counts": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "description", "counts", "createdAt", "updatedAt"]
+    },
+    "WorkspaceDirectoryEntry": {
+      "title": "WorkspaceDirectoryEntry",
+      "description": "Non-PII workspace initialization marker for authenticated sign-in routing.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "description": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "initialized": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "name", "initialized", "updatedAt"]
+    },
+    "SharedWorkspace": {
+      "title": "SharedWorkspace",
+      "description": "Shared multi-account store profile, receipt configuration, and team join settings.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
           "type": "string",
-          "maxLength": 200
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "counts": {
-          "type": "object",
-          "description": "Map of IDR banknote/coin denominations to piece counts."
-        },
-        "createdAt": {
+        "ownerId": {
           "type": "string",
-          "format": "date-time"
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "updatedAt": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["atk-print", "kuliner", "retail", "jasa"] },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "taxRate": { "type": "number" },
+        "receiptFooter": { "type": "string", "maxLength": 300 },
+        "logoUrl": { "type": "string", "maxLength": 120000 },
+        "joinCode": {
           "type": "string",
-          "format": "date-time"
-        }
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinCodeEnabled": { "type": "boolean" },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
+        "workspaceId",
         "ownerId",
+        "name",
+        "type",
+        "address",
+        "phone",
+        "taxRate",
+        "receiptFooter",
+        "joinCode",
+        "joinCodeEnabled",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Authenticated team member granted real-time shared access to a workspace.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "staff"] },
+        "joinedVia": { "type": "string", "enum": ["owner", "invite", "code", "approved"] },
+        "inviteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "joinedVia",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Pre-authorized Google email invite for automatic team integration on sign-in.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "staff"] },
+        "invitedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "email", "role", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "WorkspaceJoinRequest": {
+      "title": "WorkspaceJoinRequest",
+      "description": "Access request submitted by a signed-in user awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "uid", "email", "displayName", "status", "createdAt", "updatedAt"]
+    },
+    "WorkspaceProduct": {
+      "title": "WorkspaceProduct",
+      "description": "Shared catalog product or service item synchronized across all logged-in team members.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "price": { "type": "number" },
+        "cost": { "type": "number" },
+        "stock": { "type": "number" },
+        "initialStock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "trackStock": { "type": "boolean" },
+        "flexiblePrice": { "type": "boolean" },
+        "imageUrl": { "type": "string", "maxLength": 120000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "createdBy",
+        "updatedBy",
+        "sku",
+        "name",
+        "category",
+        "price",
+        "cost",
+        "stock",
+        "minStock",
+        "unit",
+        "trackStock",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceCustomer": {
+      "title": "WorkspaceCustomer",
+      "description": "Shared customer directory record synchronized across active team members.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "customerSince": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "createdBy",
+        "updatedBy",
+        "name",
+        "phone",
+        "email",
+        "notes",
+        "customerSince",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSale": {
+      "title": "WorkspaceSale",
+      "description": "Immutable shared POS sale transaction record.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "tax": { "type": "number" },
+        "total": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Tunai", "QRIS", "Transfer Bank", "Kartu"] },
+        "amountPaid": { "type": "number" },
+        "change": { "type": "number" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "transactionAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "createdBy",
+        "items",
+        "subtotal",
+        "discount",
+        "tax",
+        "total",
+        "totalCost",
+        "paymentMethod",
+        "amountPaid",
+        "change",
+        "customerName",
+        "notes",
+        "transactionAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceCashflow": {
+      "title": "WorkspaceCashflow",
+      "description": "Shared cashflow income/expense ledger entry.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "amount": { "type": "number" },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Tunai", "QRIS", "Transfer Bank", "Kartu", "Lainnya"]
+        },
+        "wallet": { "type": "string", "maxLength": 80 },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "createdBy",
+        "date",
+        "type",
+        "category",
+        "description",
+        "amount",
+        "paymentMethod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceCashDrawer": {
+      "title": "WorkspaceCashDrawer",
+      "description": "Shared physical cash drawer denomination counter.",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 200 },
+        "counts": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "workspaceId",
+        "createdBy",
+        "updatedBy",
         "name",
         "description",
         "counts",
@@ -402,27 +666,67 @@
   "firestore": {
     "/stores/{userId}": {
       "schema": { "$ref": "#/entities/StoreProfile" },
-      "description": "Primary store profile and settings owned by userId."
+      "description": "Legacy personal store profile owned by userId."
     },
     "/stores/{userId}/products/{productId}": {
       "schema": { "$ref": "#/entities/ProductItem" },
-      "description": "Catalog products and services belonging to the store."
+      "description": "Legacy personal catalog products."
     },
     "/stores/{userId}/customers/{customerId}": {
       "schema": { "$ref": "#/entities/CustomerItem" },
-      "description": "Private customer contact directory belonging to the store."
+      "description": "Legacy personal customer directory."
     },
     "/stores/{userId}/sales/{saleId}": {
       "schema": { "$ref": "#/entities/SaleRecord" },
-      "description": "Completed POS sales transactions belonging to the store."
+      "description": "Legacy personal POS sales transactions."
     },
     "/stores/{userId}/cashflow/{entryId}": {
       "schema": { "$ref": "#/entities/CashflowRecord" },
-      "description": "Cashflow income and expense entries belonging to the store."
+      "description": "Legacy personal cashflow entries."
     },
     "/stores/{userId}/cashDrawers/{drawerId}": {
       "schema": { "$ref": "#/entities/CashDrawerRecord" },
-      "description": "Cash drawer denomination counters belonging to the store."
+      "description": "Legacy personal cash drawers."
+    },
+    "/workspaceDirectory/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceDirectoryEntry" },
+      "description": "Non-PII workspace existence directory for signed-in users."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/SharedWorkspace" },
+      "description": "Shared multi-user business workspace profile and team join settings."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Authorized team members sharing real-time workspace data."
+    },
+    "/workspaces/{workspaceId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Pre-authorized Google email invitations for automatic team join."
+    },
+    "/workspaces/{workspaceId}/joinRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/WorkspaceJoinRequest" },
+      "description": "Pending access requests submitted by signed-in users."
+    },
+    "/workspaces/{workspaceId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/WorkspaceProduct" },
+      "description": "Shared catalog products synchronized across all active members."
+    },
+    "/workspaces/{workspaceId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/WorkspaceCustomer" },
+      "description": "Shared customer directory synchronized across active members."
+    },
+    "/workspaces/{workspaceId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSale" },
+      "description": "Shared POS sales transactions synchronized across active members."
+    },
+    "/workspaces/{workspaceId}/cashflow/{entryId}": {
+      "schema": { "$ref": "#/entities/WorkspaceCashflow" },
+      "description": "Shared cashflow income and expense entries."
+    },
+    "/workspaces/{workspaceId}/cashDrawers/{drawerId}": {
+      "schema": { "$ref": "#/entities/WorkspaceCashDrawer" },
+      "description": "Shared cash drawer denomination counters."
     }
   }
 }

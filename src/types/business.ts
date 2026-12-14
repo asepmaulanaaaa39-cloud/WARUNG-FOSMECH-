@@ -24,6 +24,7 @@ export interface Product {
   trackStock: boolean;
   flexiblePrice?: boolean;
   imageUrl?: string;
+  updatedByName?: string;
 }
 
 export interface Customer {
@@ -64,6 +65,7 @@ export interface SaleTransaction {
   customerName: string;
   customerPhone?: string;
   notes: string;
+  createdByName?: string;
 }
 
 export const CASH_DENOMINATIONS = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500] as const;
@@ -88,6 +90,7 @@ export interface CashflowEntry {
   paymentMethod: PaymentMethod | 'Lainnya';
   wallet?: string;
   referenceId?: string;
+  createdByName?: string;
 }
 
 export interface BusinessState {
@@ -97,6 +100,48 @@ export interface BusinessState {
   sales: SaleTransaction[];
   cashflow: CashflowEntry[];
   cashDrawers: CashDrawerAccount[];
+}
+
+export type WorkspaceRole = 'admin' | 'staff';
+
+export type WorkspaceAccessPhase =
+  | 'local'
+  | 'checking'
+  | 'uninitialized'
+  | 'pending_approval'
+  | 'active';
+
+export interface WorkspaceMember {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: WorkspaceRole;
+  joinedVia: 'owner' | 'invite' | 'code' | 'approved';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceInvite {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  invitedBy: string;
+  createdAt: string;
+}
+
+export interface WorkspaceJoinRequest {
+  uid: string;
+  email: string;
+  displayName: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+}
+
+export interface WorkspaceTeamConfig {
+  joinCode: string;
+  joinCodeEnabled: boolean;
+  ownerId: string;
+  updatedByName?: string;
 }
 
 export type NavSection =

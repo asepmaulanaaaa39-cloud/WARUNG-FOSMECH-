@@ -37,7 +37,24 @@ export default function App() {
     state,
     syncStatus,
     syncError,
+    accessPhase,
+    memberRole,
+    teamConfig,
+    members,
+    invites,
+    joinRequests,
+    joinActionBusy,
+    joinActionError,
     retrySync,
+    joinWithCode,
+    inviteTeamMember,
+    cancelTeamInvite,
+    acceptJoinRequest,
+    declineJoinRequest,
+    changeMemberRole,
+    kickTeamMember,
+    regenerateJoinCode,
+    toggleJoinCodeEnabled,
     updateProfile,
     addProduct,
     updateProduct,
@@ -124,7 +141,13 @@ export default function App() {
             variant="sidebar"
             syncStatus={syncStatus}
             syncError={syncError}
+            accessPhase={accessPhase}
+            memberRole={memberRole}
+            memberCount={members.length}
+            joinActionBusy={joinActionBusy}
+            joinActionError={joinActionError}
             onRetrySync={retrySync}
+            onJoinWithCode={joinWithCode}
           />
           <PWAInstallButton variant="sidebar" />
         </div>
@@ -191,7 +214,13 @@ export default function App() {
                 variant="sidebar"
                 syncStatus={syncStatus}
                 syncError={syncError}
+                accessPhase={accessPhase}
+                memberRole={memberRole}
+                memberCount={members.length}
+                joinActionBusy={joinActionBusy}
+                joinActionError={joinActionError}
                 onRetrySync={retrySync}
+                onJoinWithCode={joinWithCode}
               />
               <PWAInstallButton variant="sidebar" />
             </div>
@@ -248,6 +277,39 @@ export default function App() {
             onDismissBanner={() => setInstallBannerDismissed(true)}
           />
         )}
+
+        {accessPhase === 'pending_approval' && activeSection !== 'settings' && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+            <span>
+              Akun Google Anda menunggu izin bergabung ke tim <strong>WARUNG FOSMECH</strong> agar perubahan tersinkron otomatis.
+            </span>
+            <button
+              type="button"
+              onClick={() => handleNavClick('settings')}
+              className="px-3 py-1 font-medium bg-amber-900 text-white rounded hover:bg-amber-800 self-start sm:self-auto whitespace-nowrap"
+            >
+              Masukkan Kode Gabung
+            </button>
+          </div>
+        )}
+
+        {accessPhase === 'active' &&
+          memberRole === 'admin' &&
+          joinRequests.length > 0 &&
+          activeSection !== 'settings' && (
+            <div className="bg-teal-50 border-b border-teal-200 px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-teal-900">
+              <span>
+                Ada <strong>{joinRequests.length} akun Google</strong> yang meminta akses sinkronisasi tim WARUNG FOSMECH.
+              </span>
+              <button
+                type="button"
+                onClick={() => handleNavClick('settings')}
+                className="px-3 py-1 font-medium bg-teal-700 text-white rounded hover:bg-teal-800 self-start sm:self-auto whitespace-nowrap"
+              >
+                Tinjau di Pengaturan
+              </button>
+            </div>
+          )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
           {activeSection === 'overview' && (
@@ -308,7 +370,24 @@ export default function App() {
               state={state}
               syncStatus={syncStatus}
               syncError={syncError}
+              accessPhase={accessPhase}
+              memberRole={memberRole}
+              teamConfig={teamConfig}
+              members={members}
+              invites={invites}
+              joinRequests={joinRequests}
+              joinActionBusy={joinActionBusy}
+              joinActionError={joinActionError}
               onRetrySync={retrySync}
+              onJoinWithCode={joinWithCode}
+              onInviteMember={inviteTeamMember}
+              onCancelInvite={cancelTeamInvite}
+              onApproveRequest={acceptJoinRequest}
+              onDeclineRequest={declineJoinRequest}
+              onChangeMemberRole={changeMemberRole}
+              onRemoveMember={kickTeamMember}
+              onRegenerateJoinCode={regenerateJoinCode}
+              onToggleJoinCodeEnabled={toggleJoinCodeEnabled}
               onUpdateProfile={updateProfile}
               onSwitchPreset={switchPreset}
               onClearAllData={clearAllData}

@@ -1,18 +1,46 @@
 import { Check, Download, ImagePlus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { BUSINESS_TYPE_LABELS } from '../data/presets';
-import type { BusinessProfile, BusinessState, BusinessType } from '../types/business';
+import type {
+  BusinessProfile,
+  BusinessState,
+  BusinessType,
+  WorkspaceAccessPhase,
+  WorkspaceInvite,
+  WorkspaceJoinRequest,
+  WorkspaceMember,
+  WorkspaceRole,
+  WorkspaceTeamConfig,
+} from '../types/business';
 import { compressImageFile } from '../utils/image';
 import type { CloudSyncStatus } from '../hooks/useBusinessStore';
 import { CloudSyncPanel } from './CloudSyncPanel';
 import { ProductThumbnail } from './ProductThumbnail';
 import { PWAInstallButton } from './PWAInstallButton';
+import { TeamManagementSection } from './TeamManagementSection';
 
 interface SettingsViewProps {
   state: BusinessState;
   syncStatus: CloudSyncStatus;
   syncError: string;
+  accessPhase: WorkspaceAccessPhase;
+  memberRole: WorkspaceRole | null;
+  teamConfig: WorkspaceTeamConfig | null;
+  members: WorkspaceMember[];
+  invites: WorkspaceInvite[];
+  joinRequests: WorkspaceJoinRequest[];
+  joinActionBusy: boolean;
+  joinActionError: string;
   onRetrySync?: () => void;
+  onJoinWithCode: (code: string) => Promise<void>;
+  onInviteMember: (email: string, role: WorkspaceRole) => Promise<void>;
+  onCancelInvite: (inviteId: string) => Promise<void>;
+  onApproveRequest: (req: WorkspaceJoinRequest, role: WorkspaceRole) => Promise<void>;
+  onDeclineRequest: (uid: string) => Promise<void>;
+  onChangeMemberRole: (uid: string, role: WorkspaceRole) => Promise<void>;
+  onRemoveMember: (uid: string) => Promise<void>;
+  onRegenerateJoinCode: () => Promise<void>;
+  onToggleJoinCodeEnabled: (enabled: boolean) => Promise<void>;
   onUpdateProfile: (updates: Partial<BusinessProfile>) => void;
   onSwitchPreset: (type: BusinessType) => void;
   onClearAllData: () => void;
@@ -23,7 +51,24 @@ export function SettingsView({
   state,
   syncStatus,
   syncError,
+  accessPhase,
+  memberRole,
+  teamConfig,
+  members,
+  invites,
+  joinRequests,
+  joinActionBusy,
+  joinActionError,
   onRetrySync,
+  onJoinWithCode,
+  onInviteMember,
+  onCancelInvite,
+  onApproveRequest,
+  onDeclineRequest,
+  onChangeMemberRole,
+  onRemoveMember,
+  onRegenerateJoinCode,
+  onToggleJoinCodeEnabled,
   onUpdateProfile,
   onSwitchPreset,
   onClearAllData,
@@ -132,8 +177,32 @@ export function SettingsView({
         variant="settings"
         syncStatus={syncStatus}
         syncError={syncError}
+        accessPhase={accessPhase}
+        memberRole={memberRole}
+        memberCount={members.length}
+        joinActionBusy={joinActionBusy}
+        joinActionError={joinActionError}
         onRetrySync={onRetrySync}
+        onJoinWithCode={onJoinWithCode}
       />
+
+      {accessPhase === 'active' && (
+        <TeamManagementSection
+          memberRole={memberRole}
+          teamConfig={teamConfig}
+          members={members}
+          invites={invites}
+          joinRequests={joinRequests}
+          onInviteMember={onInviteMember}
+          onCancelInvite={onCancelInvite}
+          onApproveRequest={onApproveRequest}
+          onDeclineRequest={onDeclineRequest}
+          onChangeMemberRole={onChangeMemberRole}
+          onRemoveMember={onRemoveMember}
+          onRegenerateJoinCode={onRegenerateJoinCode}
+          onToggleJoinCodeEnabled={onToggleJoinCodeEnabled}
+        />
+      )}
 
       {/* Business Identity Form */}
       <form
